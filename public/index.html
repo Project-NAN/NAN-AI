@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Streaming Chat</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 16px; }
+    input, button { font: inherit; padding: 8px 10px; margin: 4px 0; }
+    input { width: 100%; box-sizing: border-box; }
+    #out { white-space: pre-wrap; border: 1px solid #ccc; border-radius: 6px; padding: 12px; min-height: 160px; margin-top: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Streaming Chat</h1>
+
+  <input id="key" type="password" placeholder="API key" />
+  <input id="msg" type="text" placeholder="Type your message" />
+  <button id="send">Send</button>
+
+  <div id="out"></div>
+
+  <script>
+    const key = document.getElementById('key');
+    const msg = document.getElementById('msg');
+    const history = []; // remembers the conversation, like chat-cli.js
+
+    document.getElementById('send').onclick = async () => {
+      const out = document.getElementById('out');
+      const message = msg.value;
+      if (!message.trim()) return;
+      out.textContent = '';
+
+      const res = await fetch('/api/chat/stream', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': key.value },
+        body: JSON.stringify({ message, history }),
+      });
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = '';
+      let reply = '';   // full assistant reply, built up from the stream
+      let failed = false;
+
+      outer: while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        const events = buffer.split('\n\n');
+        buffer = events.pop();
+        for (const e of events) {
+          const data = e.replace('data: ', '');
+          if (data === '[DONE]') break outer;
+          const json = JSON.parse(data);
+          if (json.error) failed = true;
+          const piece = json.text ?? json.error ?? '';
+          out.textContent += piece;
+          if (json.text) reply += json.text;
+        }
+      }
+
+      // Save the turn only if we got a real reply (same as `if (reply)` in the CLI)
+      if (reply && !failed) {
+        history.push({ role: 'user', content: message }, { role: 'assistant', content: reply });
+        msg.value = '';
+      }
+    };
+  </script>
+</body>
+</html>
