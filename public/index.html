@@ -14,14 +14,12 @@
 <body>
   <h1>Streaming Chat</h1>
 
-  <input id="key" type="password" placeholder="API key" />
   <input id="msg" type="text" placeholder="Type your message" />
   <button id="send">Send</button>
 
   <div id="out"></div>
 
   <script>
-    const key = document.getElementById('key');
     const msg = document.getElementById('msg');
     const history = []; // remembers the conversation, like chat-cli.js
 
@@ -33,7 +31,7 @@
 
       const res = await fetch('/api/chat/stream', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-api-key': key.value },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message, history }),
       });
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
